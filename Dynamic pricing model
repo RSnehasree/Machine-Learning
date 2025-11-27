@@ -1,0 +1,85 @@
+import numpy as np
+import pandas as pd
+from sklearn.linear_model import LinearRegression
+from sklearn.ensemble import RandomForestRegressor
+from sklearn.model_selection import train_test_split
+from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
+import matplotlib.pyplot as plt
+import seaborn as sns
+
+# Data Generation
+np.random.seed(42)
+demand = np.random.randint(50, 500, 500)
+price = np.random.randint(10, 100, 500)
+competition_price = np.random.randint(10, 100, 500)
+seasonality = np.random.randint(1, 12, 500)
+
+data = pd.DataFrame({
+&#39;Demand&#39;: demand,
+&#39;Price&#39;: price,
+&#39;Competition_Price&#39;: competition_price,
+&#39;Seasonality&#39;: seasonality
+})
+
+# Data Preprocessing
+data.fillna(method=&#39;ffill&#39;, inplace=True)
+Q1 = data[[&#39;Demand&#39;, &#39;Price&#39;, &#39;Competition_Price&#39;, &#39;Seasonality&#39;]].quantile(0.25)
+Q3 = data[[&#39;Demand&#39;, &#39;Price&#39;, &#39;Competition_Price&#39;, &#39;Seasonality&#39;]].quantile(0.75)
+IQR = Q3 - Q1
+data = data[~((data &lt; (Q1 - 1.5 * IQR)) | (data &gt; (Q3 + 1.5 * IQR))).any(axis=1)]
+
+# Feature Engineering
+data[&#39;Revenue&#39;] = data[&#39;Price&#39;] * data[&#39;Demand&#39;]
+data[&#39;Price_Change&#39;] = data[&#39;Price&#39;].pct_change().fillna(0)
+data[&#39;Log_Demand&#39;] = np.log1p(data[&#39;Demand&#39;])
+
+# Splitting Data
+X = data[[&#39;Demand&#39;, &#39;Competition_Price&#39;, &#39;Seasonality&#39;, &#39;Price_Change&#39;]]
+y = data[&#39;Price&#39;]
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2,
+random_state=42)
+
+# Model Training
+linear_model = LinearRegression()
+linear_model.fit(X_train, y_train)
+
+rf_model = RandomForestRegressor(n_estimators=100, random_state=42)
+
+rf_model.fit(X_train, y_train)
+
+# Predictions
+linear_predictions = linear_model.predict(X_test)
+rf_predictions = rf_model.predict(X_test)
+
+# Model Evaluation
+mae_linear = mean_absolute_error(y_test, linear_predictions)
+mae_rf = mean_absolute_error(y_test, rf_predictions)
+mse_linear = mean_squared_error(y_test, linear_predictions)
+mse_rf = mean_squared_error(y_test, rf_predictions)
+r2_linear = r2_score(y_test, linear_predictions)
+r2_rf = r2_score(y_test, rf_predictions)
+
+print(&quot;Linear Regression Performance:&quot;)
+print(f&quot;MAE: {mae_linear}, MSE: {mse_linear}, R2 Score: {r2_linear}&quot;)
+print(&quot;\nRandom Forest Performance:&quot;)
+print(f&quot;MAE: {mae_rf}, MSE: {mse_rf}, R2 Score: {r2_rf}&quot;)
+
+# Visualization
+plt.figure(figsize=(12,6))
+sns.scatterplot(x=y_test, y=linear_predictions, alpha=0.6, label=&#39;Linear Regression&#39;)
+sns.scatterplot(x=y_test, y=rf_predictions, alpha=0.6, label=&#39;Random Forest&#39;, color=&#39;r&#39;)
+
+plt.xlabel(&quot;Actual Price&quot;)
+
+plt.ylabel(&quot;Predicted Price&quot;)
+plt.title(&quot;Dynamic Pricing Model - Actual vs Predicted Prices&quot;)
+
+plt.legend()
+plt.show()
+
+# Display Predictions
+data_test = X_test.copy()
+data_test[&#39;Actual_Price&#39;] = y_test
+data_test[&#39;Linear_Predicted_Price&#39;] = linear_predictions
+data_test[&#39;RF_Predicted_Price&#39;] = rf_predictions
+print(data_test.head())
